@@ -1,116 +1,223 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import "./App.css";
+import Header from "./components/Header";
+import WeeklyPlan from "./components/WeeklyPlan";
+import Progress, { today } from "./components/Progress";
+import ChatAssistant from "./components/ChatAssistant";
+import Stepper from "./components/Stepper";
+import DetailsStep from "./components/DetailsStep";
+import ResultsStep from "./components/ResultsStep";
+import GoalStep from "./components/GoalStep";
+import PlanStep from "./components/PlanStep";
+import About from "./components/About";
+import { DIET_PLANS, GOALS } from "./data/dietPlans";
+import {
+  calculateBMI,
+  calculateBMR,
+  calculateTDEE,
+  getBMICategory,
+  healthyWeightRange,
+  recommendGoal,
+  validateDetails,
+} from "./utils/health";
+
+const INITIAL_DETAILS = { sex: "male", age: "", height: "", weight: "", activity: "light" };
+const PROGRESS_KEY = "nutriplan-progress";
+
+const loadEntries = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PROGRESS_KEY));
+    return Array.isArray(saved)
+      ? saved.filter((e) => typeof e?.date === "string" && Number.isFinite(e?.weight))
+      : [];
+  } catch {
+    return [];
+  }
+};
 
 const App = () => {
-  const [age, setAge] = useState("");
-  const [height, setHeight] = useState("");
-  const [weight, setWeight] = useState("");
-  const [bmr, setBmr] = useState(null);
+  const [entries, setEntries] = useState(loadEntries);
+
+  useEffect(() => {
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify(entries));
+  }, [entries]);
+
+  const addEntry = (entry) =>
+    setEntries((prev) => [...prev.filter((e) => e.date !== entry.date), entry]);
+  const removeEntry = (date) => setEntries((prev) => prev.filter((e) => e.date !== date));
+
+  const [view, setView] = useState("planner");
+  const [step, setStep] = useState(0);
+  const [maxReached, setMaxReached] = useState(0);
+  const [details, setDetails] = useState(INITIAL_DETAILS);
+  const [errors, setErrors] = useState({});
   const [goal, setGoal] = useState("");
   const [proteinGoal, setProteinGoal] = useState("");
-  const [selectedDiet, setSelectedDiet] = useState(null);
 
-  const calculateBMR = () => {
-    if (age && height && weight) {
-      const calculatedBmr = 10 * weight + 6.25 * height - 5 * age + 5;
-      setBmr(calculatedBmr);
-    }
+  const results = useMemo(() => {
+    const age = Number(details.age);
+    const heightCm = Number(details.height);
+    const weightKg = Number(details.weight);
+    if (Object.keys(validateDetails({ age, heightCm, weightKg })).length) return null;
+    const bmi = calculateBMI(weightKg, heightCm);
+    const bmr = calculateBMR({ age, heightCm, weightKg, sex: details.sex });
+    const category = getBMICategory(bmi);
+    return {
+      bmi,
+      bmr,
+      category,
+      tdee: calculateTDEE(bmr, details.activity),
+      healthyRange: healthyWeightRange(heightCm),
+      recommended: recommendGoal(category.id),
+    };
+  }, [details]);
+
+  const goTo = (next) => {
+    setStep(next);
+    setMaxReached((prev) => Math.max(prev, next));
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const getDietOptions = (goal) => {
-    const dietPlans = {
-      gain: [{
-        name: "Weight Gain Diet",
-        calories: 2800,
-        meals: [
-          { food: "Oats with Milk & Nuts", quantity: "60g oats, 250ml milk, 15g almonds", protein: "15g", carbs: "55g", fats: "12g" },
-          { food: "Paneer Curry with Roti", quantity: "120g paneer, 2 rotis", protein: "25g", carbs: "65g", fats: "18g" },
-          { food: "Rajma Rice & Curd", quantity: "1.5 cup rajma, 1.5 bowl rice, 100ml curd", protein: "20g", carbs: "90g", fats: "6g" },
-        ],
-      }],
-      maintain: [{
-        name: "Balanced Diet",
-        calories: 2000,
-        meals: [
-          { food: "Oats with Fruits", quantity: "50g oats, 1 banana, 250ml milk", protein: "12g", carbs: "50g", fats: "7g" },
-          { food: "Dal, Roti & Salad", quantity: "1 cup dal, 2 rotis, salad", protein: "18g", carbs: "55g", fats: "10g" },
-          { food: "Khichdi & Curd", quantity: "1 bowl khichdi, 100ml curd", protein: "14g", carbs: "60g", fats: "8g" },
-        ],
-      }],
-      lose: [{
-        name: "Weight Loss Diet",
-        calories: 1500,
-        meals: [
-          { food: "Sprouts & Green Tea", quantity: "60g sprouts, 1 cup green tea", protein: "12g", carbs: "22g", fats: "3g" },
-          { food: "Brown Rice & Dal", quantity: "1 bowl brown rice, 1 cup dal", protein: "18g", carbs: "60g", fats: "9g" },
-          { food: "Soup & Salad", quantity: "1 bowl clear soup, cucumber salad", protein: "10g", carbs: "35g", fats: "5g" },
-        ],
-      }],
-      protein: [{
-        name: "High Protein Workout Diet",
-        calories: 2200,
-        meals: [
-          { food: "Protein Shake", quantity: "40g whey, 250ml milk", protein: "30g", carbs: "15g", fats: "5g" },
-          { food: "Chickpea Salad", quantity: "1 cup chickpeas, cucumber, tomato", protein: "22g", carbs: "40g", fats: "6g" },
-          { food: "Tofu Stir-fry", quantity: "150g tofu, mixed veggies", protein: "28g", carbs: "35g", fats: "10g" },
-        ],
-      }],
-    };
-    return dietPlans[goal];
+  const handleDetailsChange = (next) => {
+    setDetails(next);
+    if (Object.keys(errors).length) setErrors({});
+    // Results depend on details, so later steps must be revisited.
+    setMaxReached(0);
+  };
+
+  const handleDetailsSubmit = () => {
+    const found = validateDetails({
+      age: Number(details.age),
+      heightCm: Number(details.height),
+      weightKg: Number(details.weight),
+    });
+    setErrors(found);
+    if (Object.keys(found).length) return;
+    if (!goal && results) setGoal(results.recommended);
+    if (!proteinGoal) setProteinGoal(String(Math.round(Number(details.weight) * 1.6)));
+    goTo(1);
+  };
+
+  const restart = () => {
+    setDetails(INITIAL_DETAILS);
+    setGoal("");
+    setProteinGoal("");
+    setErrors({});
+    setMaxReached(0);
+    setStep(0);
+  };
+
+  const selectedGoal = GOALS.find((g) => g.id === goal);
+  const activeGoal = goal || results?.recommended || "maintain";
+  const activeGoalInfo = GOALS.find((g) => g.id === activeGoal);
+  const targetCalories = results ? results.tdee + activeGoalInfo.calorieAdjust : null;
+
+  const profile = results
+    ? {
+        sex: details.sex,
+        age: Number(details.age),
+        heightCm: Number(details.height),
+        weightKg: Number(details.weight),
+        bmi: Number(results.bmi.toFixed(1)),
+        category: results.category.label,
+        goal: activeGoalInfo.title,
+        dailyCalories: Math.round(targetCalories),
+      }
+    : null;
+
+  const navigate = (next) => {
+    setView(next);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   return (
-    <div className="container">
-      <h2>BMR Calculator & Diet Plan</h2>
-      <input type="number" placeholder="Enter age" value={age} onChange={(e) => setAge(e.target.value)} />
-      <input type="number" placeholder="Enter height (cm)" value={height} onChange={(e) => setHeight(e.target.value)} />
-      <input type="number" placeholder="Enter weight (kg)" value={weight} onChange={(e) => setWeight(e.target.value)} />
-      <button onClick={calculateBMR}>Calculate BMR</button>
+    <div className="app">
+      <Header view={view} onNavigate={navigate} />
 
-      {bmr && (
-        <div className="result">
-          <h3>Your BMR: {bmr} kcal/day</h3>
-          <h4>Select Your Goal:</h4>
-          <button onClick={() => setGoal("gain")}>Weight Gain</button>
-          <button onClick={() => setGoal("maintain")}>Maintain Weight</button>
-          <button onClick={() => setGoal("lose")}>Weight Loss</button>
-          <button onClick={() => setGoal("protein")}>High Protein (Workout)</button>
-        </div>
-      )}
-
-      {goal && (
-        <div className="protein-goal">
-          {goal === "protein" && (
-            <input
-              type="number"
-              placeholder="Set your daily protein goal (g)"
-              value={proteinGoal}
-              onChange={(e) => setProteinGoal(e.target.value)}
+      <main className="main">
+        {view === "about" && (
+          <div className="panel">
+            <About onStart={() => navigate("planner")} />
+          </div>
+        )}
+        {view === "weekly" && (
+          <div className="panel">
+            <WeeklyPlan
+              goal={activeGoal}
+              targetCalories={targetCalories}
+              onGoalChange={setGoal}
+              onOpenPlanner={() => navigate("planner")}
             />
-          )}
-          <button onClick={() => setSelectedDiet(getDietOptions(goal)[0])}>Show Diet Plan</button>
-        </div>
-      )}
+          </div>
+        )}
+        {view === "progress" && (
+          <div className="panel">
+            <Progress
+              entries={entries}
+              onAdd={addEntry}
+              onRemove={removeEntry}
+              heightCm={results ? Number(details.height) : null}
+            />
+          </div>
+        )}
+        {view === "coach" && (
+          <div className="panel">
+            <ChatAssistant profile={profile} />
+          </div>
+        )}
+        {view === "planner" && (
+          <>
+            <div className="intro no-print">
+              <h1 className="intro__title text-balance">BMI & Diet Planner</h1>
+              <p className="intro__lead">Find your BMI, understand your calorie needs and get a simple Indian meal plan in four steps.</p>
+            </div>
 
-      {selectedDiet && (
-        <div className="diet-plan">
-          <h3>{selectedDiet.name}</h3>
-          <p>Total Calories: {selectedDiet.calories} kcal</p>
-          <h4>Meal Plan:</h4>
-          <ul>
-            {selectedDiet.meals.map((meal, index) => (
-              <li key={index}>
-                <strong>{meal.food}:</strong> {meal.quantity} <br />
-                Protein: {meal.protein}, Carbs: {meal.carbs}, Fats: {meal.fats}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+            <Stepper current={step} maxReached={maxReached} onSelect={goTo} />
+
+            <div className="panel">
+              {step === 0 && (
+                <DetailsStep details={details} onChange={handleDetailsChange} errors={errors} onSubmit={handleDetailsSubmit} />
+              )}
+              {step === 1 && results && (
+                <ResultsStep results={results} onBack={() => goTo(0)} onNext={() => goTo(2)} />
+              )}
+              {step === 2 && results && (
+                <GoalStep
+                  goal={goal}
+                  recommended={results.recommended}
+                  tdee={results.tdee}
+                  proteinGoal={proteinGoal}
+                  onGoalChange={setGoal}
+                  onProteinChange={setProteinGoal}
+                  onBack={() => goTo(1)}
+                  onNext={() => goTo(3)}
+                />
+              )}
+              {step === 3 && results && selectedGoal && (
+                <PlanStep
+                  key={goal}
+                  plan={DIET_PLANS[goal]}
+                  targetCalories={results.tdee + selectedGoal.calorieAdjust}
+                  proteinGoal={goal === "protein" ? proteinGoal : ""}
+                  onBack={() => goTo(2)}
+                  onRestart={restart}
+                  onOpenWeekly={() => navigate("weekly")}
+                  onOpenProgress={() => {
+                    addEntry({ date: today(), weight: Number(details.weight) });
+                    navigate("progress");
+                  }}
+                />
+              )}
+            </div>
+          </>
+        )}
+      </main>
+
+      <footer className="footer no-print">
+        <p>For educational use only. Consult a professional before changing your diet.</p>
+      </footer>
     </div>
   );
 };
 
 export default App;
-
-
