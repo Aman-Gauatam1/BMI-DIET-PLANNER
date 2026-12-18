@@ -19,7 +19,7 @@ const MacroBar = ({ label, value, unit = "g", target, tone }) => {
   );
 };
 
-const PlanStep = ({ plan, targetCalories, proteinGoal, onBack, onRestart }) => {
+const PlanStep = ({ plan, targetCalories, proteinGoal, onBack, onRestart, onOpenWeekly, onOpenProgress }) => {
   const [eaten, setEaten] = useState({});
   const totals = planTotals(plan.meals);
   const eatenCount = Object.values(eaten).filter(Boolean).length;
@@ -79,6 +79,17 @@ const PlanStep = ({ plan, targetCalories, proteinGoal, onBack, onRestart }) => {
             Meal calories are a base. Add a glass of milk, fruit or a handful of nuts to reach your daily target.
           </p>
         </aside>
+      </div>
+
+      <div className="next-links no-print">
+        <button type="button" className="next-link" onClick={onOpenWeekly}>
+          <span className="next-link__title">See the full week</span>
+          <span className="next-link__text">7 days of rotating meals for this goal</span>
+        </button>
+        <button type="button" className="next-link" onClick={onOpenProgress}>
+          <span className="next-link__title">Start tracking progress</span>
+          <span className="next-link__text">Log today&apos;s weight and watch your trend</span>
+        </button>
       </div>
 
       <div className="step__actions no-print">

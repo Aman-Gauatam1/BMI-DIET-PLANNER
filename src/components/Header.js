@@ -1,5 +1,13 @@
 import React from "react";
 
+export const NAV_ITEMS = [
+  { id: "planner", label: "Planner" },
+  { id: "weekly", label: "Weekly plan" },
+  { id: "progress", label: "Progress" },
+  { id: "coach", label: "AI coach" },
+  { id: "about", label: "How it works" },
+];
+
 const Header = ({ view, onNavigate }) => (
   <header className="site-header">
     <div className="site-header__inner">
@@ -7,28 +15,20 @@ const Header = ({ view, onNavigate }) => (
         <span className="brand__mark" aria-hidden="true">N</span>
         <span className="brand__name">NutriPlan</span>
       </button>
-      <nav aria-label="Main">
+      <nav aria-label="Main" className="nav">
         <ul className="nav-list">
-          <li>
-            <button
-              type="button"
-              className="nav-link"
-              aria-current={view === "planner" ? "page" : undefined}
-              onClick={() => onNavigate("planner")}
-            >
-              Planner
-            </button>
-          </li>
-          <li>
-            <button
-              type="button"
-              className="nav-link"
-              aria-current={view === "about" ? "page" : undefined}
-              onClick={() => onNavigate("about")}
-            >
-              How it works
-            </button>
-          </li>
+          {NAV_ITEMS.map((item) => (
+            <li key={item.id}>
+              <button
+                type="button"
+                className="nav-link"
+                aria-current={view === item.id ? "page" : undefined}
+                onClick={() => onNavigate(item.id)}
+              >
+                {item.label}
+              </button>
+            </li>
+          ))}
         </ul>
       </nav>
     </div>
